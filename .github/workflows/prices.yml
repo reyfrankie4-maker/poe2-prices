@@ -1,0 +1,33 @@
+name: prices
+on:
+  schedule:
+    - cron: "23 * * * *"   # once an hour; poe.ninja's PoE2 numbers change about that often
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: prices
+  cancel-in-progress: false
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Take the last file along
+        run: |
+          git fetch origin prices --depth=1 && git show FETCH_HEAD:prices.json > prices.json || rm -f prices.json
+      - name: Ask poe.ninja
+        env:
+          CONTACT: https://github.com/${{ github.repository }}
+          LEAGUE: ${{ vars.LEAGUE }}
+        run: python3 prices.py
+      - name: Put it on the branch "prices", which always holds one version only
+        run: |
+          mkdir out && cp prices.json out/ && cd out
+          git init -q -b prices
+          git config user.name "prices" && git config user.email "prices@users.noreply.github.com"
+          git add prices.json && git commit -q -m "prices"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" prices
