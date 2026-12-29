@@ -15,7 +15,8 @@ BASE = os.environ.get("NINJA", "https://poe.ninja/poe2/api/economy")
 OUT = os.environ.get("OUT", "prices.json")
 CONTACT = os.environ.get("CONTACT", "")  # your repository's address, so that poe.ninja can reach you
 PAUSE = float(os.environ.get("PAUSE", "1.5"))
-EXCHANGE = ["Currency", "Runes", "SoulCores", "Idols", "Abyss", "LineageSupportGems", "Delirium", "Verisium", "UncutGems", "Essences"]
+EXCHANGE = ["Currency", "Runes", "SoulCores", "Idols", "Abyss", "LineageSupportGems", "Delirium", "Verisium", "UncutGems", "Essences",
+            "Forgemarks", "Ritual", "Breach"]  # Forgemarks, omens and catalysts, for the Forge
 STASH = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueCharms", "UniqueJewels"]
 
 
