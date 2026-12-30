@@ -1,7 +1,7 @@
 name: prices
 on:
   schedule:
-    - cron: "23 * * * *"   # once an hour; poe.ninja's PoE2 numbers change about that often
+    - cron: "8,23,38,53 * * * *"   # GitHub skips many runs, so it gets four chances an hour. A list younger than 50 minutes is left alone
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -19,12 +19,26 @@ jobs:
       - name: Take the last file along
         run: |
           git fetch origin prices --depth=1 && git show FETCH_HEAD:prices.json > prices.json || rm -f prices.json
+      - name: Is the last list still fresh?
+        id: age
+        run: |
+          python3 - <<'E' >> "$GITHUB_OUTPUT"
+          import json, datetime as d
+          try:
+              at = d.datetime.fromisoformat(json.load(open("prices.json"))["at"].replace("Z", "+00:00"))
+              fresh = (d.datetime.now(d.timezone.utc) - at).total_seconds() < 3000
+          except Exception:
+              fresh = False
+          print("fresh=" + ("yes" if fresh else "no"))
+          E
       - name: Ask poe.ninja
+        if: github.event_name == 'workflow_dispatch' || steps.age.outputs.fresh != 'yes'
         env:
           CONTACT: https://github.com/${{ github.repository }}
           LEAGUE: ${{ vars.LEAGUE }}
         run: python3 prices.py
       - name: Put it on the branch "prices", which always holds one version only
+        if: github.event_name == 'workflow_dispatch' || steps.age.outputs.fresh != 'yes'
         run: |
           mkdir out && cp prices.json out/ && cd out
           git init -q -b prices
