@@ -108,18 +108,44 @@ def build(league):
             "rates": {k: short(v) for k, v in rates.items()}, "u": dict(sorted(uniques.items())), "x": dict(sorted(things.items()))}, failed
 
 
+GAP, POINTS, CHEAP = 8, 21, 0.2  # one price point every 8 hours, a week of them, for things worth at least 0.2 Exalted Orbs
+
+
+def history(new, old):
+    """The prices of the last week in Exalted Orbs: {"t": [hours since 1970], "x": {name: [price at each time, 0 for none]}}."""
+    ex, now = new["x"].get("Exalted Orb"), int(datetime.now(timezone.utc).timestamp() // 3600)
+    h = (old or {}).get("h") if (old or {}).get("league") == new["league"] else None
+    points = []
+    if isinstance(h, dict) and isinstance(h.get("t"), list) and isinstance(h.get("x"), dict):
+        for i, t in enumerate(h["t"]):
+            if isinstance(t, int) and now - 24 * 8 < t < now:
+                points.append((t, {n: l[i] for n, l in h["x"].items() if isinstance(l, list) and len(l) > i and number(l[i])}))
+    if not number(ex):
+        return h if points else None
+    here = {n: short(v / ex) for n, v in new["x"].items() if n != "Exalted Orb" and v / ex >= CHEAP}
+    if len(points) > 1 and points[-1][0] - points[-2][0] < GAP:  # the newest point moves along until it is far enough from the one before
+        points.pop()
+    points = (points + [(now, here)])[-POINTS:]
+    names = sorted({n for _, p in points for n in p})
+    return {"t": [t for t, _ in points], "x": {n: [p.get(n, 0) for _, p in points] for n in names}}
+
+
 def main():
     league = pick_league()
     new, failed = build(league)
-    if os.path.exists(OUT) and failed:  # keep yesterday's rows of a kind that could not be read, as long as it is the same league
+    old = None
+    if os.path.exists(OUT):
         try:
             with open(OUT, encoding="utf-8") as f:
                 old = json.load(f)
-            if old.get("league") == league:
-                for part in ("u", "x"):
-                    new[part] = dict(sorted({**(old.get(part) or {}), **new[part]}.items()))
         except (OSError, ValueError):
-            pass
+            old = None
+    if failed and isinstance(old, dict) and old.get("league") == league:  # keep yesterday's rows of a kind that could not be read
+        for part in ("u", "x"):
+            new[part] = dict(sorted({**(old.get(part) or {}), **new[part]}.items()))
+    h = history(new, old if isinstance(old, dict) else None)
+    if h:
+        new["h"] = h
     if len(new["u"]) + len(new["x"]) < 20:
         sys.exit("Too little came back, so the old file stays.")
     tmp = OUT + ".tmp"
