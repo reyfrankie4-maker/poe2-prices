@@ -16,8 +16,10 @@ OUT = os.environ.get("OUT", "prices.json")
 CONTACT = os.environ.get("CONTACT", "")  # your repository's address, so that poe.ninja can reach you
 PAUSE = float(os.environ.get("PAUSE", "1.5"))
 EXCHANGE = ["Currency", "Runes", "SoulCores", "Idols", "Abyss", "LineageSupportGems", "Delirium", "Verisium", "UncutGems", "Essences",
-            "Forgemarks", "Ritual", "Breach"]  # Forgemarks, omens and catalysts, for the Forge
-STASH = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueCharms", "UniqueJewels"]
+            "Forgemarks", "Ritual", "Breach",  # Forgemarks, omens and catalysts, for the Forge
+            "Fragments", "Expedition"]  # keys to bosses, flux, logbooks
+STASH = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueCharms", "UniqueJewels", "UniqueFlasks", "UniqueSanctumRelics",
+         "UniqueTablets", "PrecursorTablets"]
 
 
 def get(path, **query):
@@ -63,7 +65,7 @@ def short(x):
 
 
 def build(league):
-    things, uniques, rates, failed = {}, {}, {}, []
+    things, uniques, rates, failed, spoilt = {}, {}, {}, [], {}
     for kind in EXCHANGE + STASH:
         path = "/stash/current/item/overview" if kind in STASH else "/exchange/current/overview"
         try:
@@ -86,14 +88,20 @@ def build(league):
         for k in ("exalted", "chaos"):
             if number((core.get("rates") or {}).get(k)):
                 rates[k] = core["rates"][k]
-        if kind in STASH:
+        if kind == "PrecursorTablets":  # not unique: white ones by their name, blue and yellow ones with a word behind it
+            for l in d.get("lines") or []:
+                v, how = number(l.get("primaryValue")), str(l.get("variant") or "Normal")
+                if v and l.get("name") and not l.get("corrupted"):
+                    things[l["name"] + ("" if how == "Normal" else " (" + how + ")")] = short(v)
+        elif kind in STASH:
             for l in d.get("lines") or []:
                 v = number(l.get("primaryValue"))
-                if v and l.get("name") and not l.get("corrupted"):
+                if v and l.get("name"):
                     row = [str(l.get("baseType") or ""), short(v), int(l.get("listingCount") or 0)]
-                    same = next((r for r in uniques.setdefault(l["name"], []) if r[0] == row[0]), None)
+                    here = spoilt if l.get("corrupted") else uniques  # some uniques are always corrupted, so they are kept aside
+                    same = next((r for r in here.setdefault(l["name"], []) if r[0] == row[0]), None)
                     if same is None:
-                        uniques[l["name"]].append(row)
+                        here[l["name"]].append(row)
                     elif row[1] < same[1]:  # two versions of one unique on the same base: the cheaper one counts
                         same[1:] = row[1:]
         else:
@@ -102,6 +110,8 @@ def build(league):
                 v, n = number(l.get("primaryValue")), names.get(l.get("id"))
                 if v and n:
                     things[n] = short(v)
+    for n, rows in spoilt.items():  # only when there is no clean one
+        uniques.setdefault(n, rows)
     if not number(rates.get("exalted")):
         raise RuntimeError("no exchange rate for the exalted orb")
     return {"v": 1, "source": "poe.ninja", "league": league, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
